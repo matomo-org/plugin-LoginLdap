@@ -178,6 +178,9 @@ class API extends \Piwik\Plugin\API
         }
     }
 
+    /**
+     * @param string|null $passwordConfirmation
+     */
     protected function confirmCurrentUserPassword(
         #[\SensitiveParameter]
         $passwordConfirmation
