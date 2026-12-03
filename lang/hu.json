@@ -1,20 +1,31 @@
 {
     "LoginLdap": {
+        "AdminPass": "LDAP-jelszó",
+        "AdminUser": "LDAP-kapcsolódási felhasználónév",
+        "AdminUserDescription": "Más felhasználói bejegyzéseket elérő felhasználó; névtelen kapcsolódáshoz hagyja üresen.",
         "AliasField": "Felhasználói álnév mezője",
         "AliasFieldDescription": "A felhasználó Matomo-álnevének létrehozásához használt LDAP-attribútum, pl. \"cn\".",
         "BaseDn": "Alap-DN",
+        "Filter": "LDAP-keresési szűrő",
         "LdapPort": "Kiszolgáló portja",
         "LoadUser": "Felhasználó betöltése LDAP-ból",
         "LoadUserCommandDesc": "Több felhasználó szinkronizálásához használja a(z) %s parancsot.",
         "LoadUserDescription": "Ezzel az űrlappal egyetlen LDAP-felhasználót szinkronizálhat a felhasználói felületről.",
         "MailField": "E-mail-cím mezője",
         "MailFieldDescription": "A felhasználó e-mail-címét tartalmazó LDAP-attribútum, pl. \"mail\".",
+        "MemberOf": "Kötelező felhasználói csoport",
+        "MemberOfDescription": "Csoport, amelynek a felhasználónak tagjának kell lennie, pl. \"cn=Matomo User,cn=Users,dc=organization,dc=com\".",
+        "MemberOfDescription2": "Megjegyzés: ez a beállítás a memberOf=? LDAP-szűrőt használja. Egyes LDAP-kiszolgálókon további beállításokra van szükség a működéséhez.",
         "MenuLdap": "LDAP-felhasználók",
+        "NoUserName": "Nincs megadva felhasználónév!",
         "PluginDescription": "LDAP-hitelesítést biztosító bejelentkezési bővítmény. A szokásos Matomo Login bővítmény alternatívája.",
         "ServerUrl": "Kiszolgáló URL-je",
         "Settings": "LDAP-beállítások",
         "Test": "Teszt",
         "UserIdField": "Felhasználóazonosító mezője",
-        "UserIdFieldDescription": "A felhasználó felhasználónevét tartalmazó LDAP-attribútum, pl. \"uid\", Active Directory esetén pedig \"userPrincipalName\"."
+        "UserIdFieldDescription": "A felhasználó felhasználónevét tartalmazó LDAP-attribútum, pl. \"uid\", Active Directory esetén pedig \"userPrincipalName\".",
+        "UserNotFound": "A(z) \"%s\" felhasználó nem található!",
+        "UsernameSuffix": "E-mail-cím utótagja",
+        "UsernameSuffixDescription": "A felhasználónevekhez hozzáfűzve e-mail-címet hoz létre azoknak a felhasználóknak, akiknek az LDAP-ban nincs e-mail-címük. Például állítsa \"@localhost.com\" értékre."
     }
 }
