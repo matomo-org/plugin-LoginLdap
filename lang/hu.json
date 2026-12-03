@@ -1,5 +1,20 @@
 {
     "LoginLdap": {
-        "Test": "Teszt"
+        "AliasField": "Felhasználói álnév mezője",
+        "AliasFieldDescription": "A felhasználó Matomo-álnevének létrehozásához használt LDAP-attribútum, pl. \"cn\".",
+        "BaseDn": "Alap-DN",
+        "LdapPort": "Kiszolgáló portja",
+        "LoadUser": "Felhasználó betöltése LDAP-ból",
+        "LoadUserCommandDesc": "Több felhasználó szinkronizálásához használja a(z) %s parancsot.",
+        "LoadUserDescription": "Ezzel az űrlappal egyetlen LDAP-felhasználót szinkronizálhat a felhasználói felületről.",
+        "MailField": "E-mail-cím mezője",
+        "MailFieldDescription": "A felhasználó e-mail-címét tartalmazó LDAP-attribútum, pl. \"mail\".",
+        "MenuLdap": "LDAP-felhasználók",
+        "PluginDescription": "LDAP-hitelesítést biztosító bejelentkezési bővítmény. A szokásos Matomo Login bővítmény alternatívája.",
+        "ServerUrl": "Kiszolgáló URL-je",
+        "Settings": "LDAP-beállítások",
+        "Test": "Teszt",
+        "UserIdField": "Felhasználóazonosító mezője",
+        "UserIdFieldDescription": "A felhasználó felhasználónevét tartalmazó LDAP-attribútum, pl. \"uid\", Active Directory esetén pedig \"userPrincipalName\"."
     }
 }
