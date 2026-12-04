@@ -71,6 +71,7 @@
         "PasswordFieldDescription": "Nombre del atributo LDAP conteniendo la contraseña del usuario, p. ej.: 'userPassword' o 'unicodePwd'.",
         "PasswordFieldDescription2": "Si 'Siempre utilizar LDAP para autenticación' está habilitado y 'Generar token_auth aleatorio para nuevos usuarios' está deshabilitado, el valor de este campo en LDAP debe ser un hash del usuario o contraseña encriptada.",
         "PasswordFieldHelp": "Introduce una contraseña para sobreescribir la actual o deja en blanco para no hacer cambios.",
+        "PasswordFieldLdapAuthDescription": "Cuando está activada la opción 'Siempre utilizar LDAP para autenticación', LoginLdap deja de utilizar este campo para generar la contraseña de Matomo almacenada para los usuarios sincronizados.",
         "PasswordFieldLdapAuthDescription2": "En su lugar, LoginLdap guarda un valor aleatorio de relleno para que la autenticación solo con la base de datos no pueda eludir las comprobaciones del lado de LDAP. Este campo se sigue usando cuando LDAP solo se usa para la sincronización.",
         "PasswordFieldLegacy": "Campo de contraseña del usuario (heredado en el modo de autenticación LDAP)",
         "PluginDescription": "Complemento de inicio de sesión con autenticación LDAP. Suministra una alternativa al complemento de inicio de sesión estándar Matomo.",
