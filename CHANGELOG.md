@@ -1,5 +1,8 @@
 # LoginLdap Changelog
 
+#### LoginLdap 6.0.10
+* Updated translations
+
 #### LoginLdap 6.0.9 - 2026-12-07
 * Updated translations
 
