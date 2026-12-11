@@ -185,7 +185,7 @@ class API extends \Piwik\Plugin\API
         #[\SensitiveParameter]
         $passwordConfirmation
     ) {
-        if (WebServerAuth::isCurrentRequestWebServerAuthenticated()) {
+        if (WebServerAuth::isCurrentUserWebServerAuthenticated()) {
             return;
         }
 

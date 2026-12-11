@@ -97,6 +97,8 @@ This strategy will still connect to an LDAP server in order to synchronize user 
 
 _Note: With this auth strategy, any user that appears as a REMOTE_USER can login, even if they are not in LDAP._
 
+_Note: Reporting API and tracking requests are not authenticated by REMOTE_USER: they need a `token_auth`, as in the other auth strategies. Clients that call the API should use an app token (Personal > Security)._
+
 **Steps to enable**
 
 1. Check the `Use Web Server Auth (e.g. Kerberos SSO)` option.
