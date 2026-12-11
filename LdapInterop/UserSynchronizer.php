@@ -450,7 +450,6 @@ class UserSynchronizer
         Cache::deleteTrackerCache();
 
         // Model::invalidateUserSessions() is only available since Matomo 6.0.0-b5
-        // @phpstan-ignore function.alreadyNarrowedType (this plugin supports Matomo versions without the method)
         if (method_exists($this->userModel, 'invalidateUserSessions')) {
             $this->userModel->invalidateUserSessions($login);
         }
