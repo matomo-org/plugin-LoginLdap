@@ -22,6 +22,7 @@ use Piwik\Plugins\UsersManager\API as UsersManagerAPI;
 use Piwik\Plugins\UsersManager\Model as UserModel;
 use Piwik\Plugins\UsersManager\UserUpdater;
 use Piwik\Site;
+use Piwik\Tracker\Cache;
 use Piwik\Log\LoggerInterface;
 
 /**
@@ -179,38 +180,53 @@ class UserSynchronizer
                     $usersManagerApi->setUserAccess($syncLogin, 'view', $newUserDefaultSitesWithViewAccess);
                 }
             } else {
-                if (!$userMapper->isUserLdapUser($existingUser['login'])) {
-                    $logger->warning("Unable to synchronize LDAP user '{user}', non-LDAP user with same name exists.", array('user' => $existingUser['login']));
-                } else {
-                    if (Config::getShouldSynchronizeUsersAfterLogin()) {
-                        $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = false;
-                        self::$allowUpdateUser = true;
-                        try {
-                            $usersManagerApi->updateUser($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true, false);
-                        } finally {
-                            $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = true;
-                            self::$allowUpdateUser = false;
-                        }
-                    } else {
-                        self::$allowUpdateUser = true;
-                        try {
-                            // @phpstan-ignore argument.type, argument.type (the UserUpdater @param bool docblocks are too narrow; it forwards strings to API::updateUser)
-                            $userUpdater->updateUserWithoutCurrentPassword($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true);
-                        } finally {
-                            self::$allowUpdateUser = false;
-                        }
-                    }
+                $isLinkedToLdapNow = !$userMapper->isUserLdapUser($existingUser['login']);
 
-                    // manually reset ts_password_modified to user creation date since it will just cause sessions to prematurely expire
-                    // (note: it is not possible to change LDAP passwords through Matomo)
-                    $this->resetUserTsPassword($syncLogin);
+                // accept a pending invitation first, so that replacing the e-mail below does not send a new one
+                if (!empty($existingUser['invite_token'])) {
+                    $this->autoAcceptInvite($syncLogin);
+                }
+
+                if ($isLinkedToLdapNow) {
+                    $logger->info(
+                        "UserSynchronizer::{func}: linking existing Matomo user '{user}' to LDAP: its password and e-mail "
+                            . "are replaced and its app tokens and sessions revoked.",
+                        array('func' => 'synchronizeLdapUser', 'user' => $existingUser['login'])
+                    );
+
+                    // whoever set up the existing user must not keep a password that logs in to it
+                    $user = $userMapper->createPiwikUserFromLdapUser($ldapUser);
+                }
+
+                if (Config::getShouldSynchronizeUsersAfterLogin()) {
+                    $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = false;
+                    self::$allowUpdateUser = true;
+                    try {
+                        $usersManagerApi->updateUser($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true, false);
+                    } finally {
+                        $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = true;
+                        self::$allowUpdateUser = false;
+                    }
+                } else {
+                    self::$allowUpdateUser = true;
+                    try {
+                        // @phpstan-ignore argument.type, argument.type (the UserUpdater @param bool docblocks are too narrow; it forwards strings to API::updateUser)
+                        $userUpdater->updateUserWithoutCurrentPassword($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true);
+                    } finally {
+                        self::$allowUpdateUser = false;
+                    }
+                }
+
+                // manually reset ts_password_modified to user creation date since it will just cause sessions to prematurely expire
+                // (note: it is not possible to change LDAP passwords through Matomo)
+                $this->resetUserTsPassword($syncLogin);
+
+                if ($isLinkedToLdapNow) {
+                    $this->revokeTokensAndSessions($syncLogin);
                 }
             }
 
             $userMapper->markUserAsLdapUser($syncLogin);
-            if (!empty($existingUser['invite_token'])) {
-                $this->autoAcceptInvite($syncLogin);
-            }
 
             return $userModel->getUser($syncLogin);
         });
@@ -422,6 +438,22 @@ class UserSynchronizer
     {
         $sql = "UPDATE " . Common::prefixTable('user') . " SET ts_password_modified = date_registered WHERE login = ?";
         Db::query($sql, [$login]);
+    }
+
+    /**
+     * Signs the user out everywhere and deletes their app tokens, so that nobody keeps access to the user
+     * through credentials created before the user was linked to LDAP.
+     */
+    private function revokeTokensAndSessions(string $login): void
+    {
+        $this->userModel->deleteAllTokensForUser($login);
+        Cache::deleteTrackerCache();
+
+        // Model::invalidateUserSessions() is only available since Matomo 6.0.0-b5
+        if (method_exists($this->userModel, 'invalidateUserSessions')) {
+            $this->userModel->invalidateUserSessions($login);
+        }
+        $this->userModel->deleteUserSessions($login);
     }
 
     private function autoAcceptInvite($login)
