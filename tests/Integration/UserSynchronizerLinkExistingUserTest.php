@@ -97,15 +97,21 @@ class UserSynchronizerLinkExistingUserTest extends IntegrationTestCase
         $this->assertEmpty($this->model->getAllNonSystemTokensForLogin(self::LINKED_LOGIN));
         $this->assertSame(0, $this->countSessionRowsFor(self::LINKED_LOGIN));
 
-        // a session started from now on, such as the one of the login that triggered the synchronization, is kept
-        $this->assertNotEmpty($user['ts_sessions_invalidated']);
-        $this->assertLessThanOrEqual(time(), Date::factory($user['ts_sessions_invalidated'])->getTimestampUTC());
+        // sessions are invalidated by timestamp only on Matomo versions that support it (6.0.0-b5 and newer)
+        $canInvalidateSessions = method_exists(UserModel::class, 'invalidateUserSessions');
+        if ($canInvalidateSessions) {
+            // a session started from now on, such as the one of the login that triggered the synchronization, is kept
+            $this->assertNotEmpty($user['ts_sessions_invalidated']);
+            $this->assertLessThanOrEqual(time(), Date::factory($user['ts_sessions_invalidated'])->getTimestampUTC());
+        }
 
         // nothing of another user is touched
         $this->assertCount(1, $this->model->getAllNonSystemTokensForLogin(self::OTHER_LOGIN));
         $this->assertSame(1, $this->countSessionRowsFor(self::OTHER_LOGIN));
-        $other = $this->model->getUser(self::OTHER_LOGIN);
-        $this->assertEmpty($other['ts_sessions_invalidated']);
+        if ($canInvalidateSessions) {
+            $other = $this->model->getUser(self::OTHER_LOGIN);
+            $this->assertEmpty($other['ts_sessions_invalidated']);
+        }
     }
 
     public function getAuthenticationModes()
