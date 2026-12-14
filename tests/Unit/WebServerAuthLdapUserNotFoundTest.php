@@ -115,7 +115,11 @@ class WebServerAuthLdapUserNotFoundTest extends TestCase
         $auth = new WebServerAuth($this->createMock(LoggerInterface::class));
 
         $usersModel = $this->getMockBuilder(UserModel::class)
-                           ->onlyMethods(array('getUser', 'generateRandomTokenAuth', 'invalidateUserSessions', 'deleteUserSessions'))
+                           // invalidateUserSessions() is not available in every supported Matomo version
+                           ->onlyMethods(array_merge(
+                               array('getUser', 'generateRandomTokenAuth', 'deleteUserSessions'),
+                               method_exists(UserModel::class, 'invalidateUserSessions') ? array('invalidateUserSessions') : array()
+                           ))
                            ->getMock();
         $usersModel->method('getUser')->willReturn(
             array('login' => $login, 'superuser_access' => 1, 'password' => 'whatever')

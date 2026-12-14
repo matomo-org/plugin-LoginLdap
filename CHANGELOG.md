@@ -1,8 +1,10 @@
 # LoginLdap Changelog
 
+#### LoginLdap 6.0.11
+* Access control improvement
+
 #### LoginLdap 6.0.10 - 2026-12-14
 * Updated translations
-* Access control improvement
 
 #### LoginLdap 6.0.9 - 2026-12-07
 * Updated translations

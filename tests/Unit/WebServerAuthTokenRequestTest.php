@@ -14,11 +14,13 @@ use PHPUnit\Framework\TestCase;
 use Piwik\Auth;
 use Piwik\AuthResult;
 use Piwik\Config;
+use Piwik\Container\StaticContainer;
 use Piwik\Log\LoggerInterface;
 use Piwik\Plugins\LoginLdap\Auth\WebServerAuth;
 use Piwik\Plugins\LoginLdap\LdapInterop\UserSynchronizer;
 use Piwik\Plugins\LoginLdap\Model\LdapUsers;
 use Piwik\Plugins\UsersManager\Model as UserModel;
+use Piwik\Request\AuthenticationToken;
 
 /**
  * @group LoginLdap
@@ -51,6 +53,14 @@ class WebServerAuthTokenRequestTest extends TestCase
 
         $this->getBackup = $_GET;
         $_SERVER['REMOTE_USER'] = self::WEB_SERVER_LOGIN;
+
+        // some Matomo versions keep the token an instance detected before, so each test starts with a new one
+        $this->resetAuthenticationToken();
+    }
+
+    private function resetAuthenticationToken(): void
+    {
+        StaticContainer::getContainer()->set(AuthenticationToken::class, new AuthenticationToken());
     }
 
     public function tearDown(): void
@@ -123,6 +133,7 @@ class WebServerAuthTokenRequestTest extends TestCase
 
         // the page hands the token it was served with to its API requests
         $_GET = array('module' => 'API', 'method' => 'VisitsSummary.get', 'token_auth' => $pageResult->getTokenAuth(), 'force_api_session' => '0');
+        $this->resetAuthenticationToken(); // a new request
         $auth->setTokenAuth($pageResult->getTokenAuth());
 
         $this->assertSame('thor', $auth->authenticate()->getIdentity());
