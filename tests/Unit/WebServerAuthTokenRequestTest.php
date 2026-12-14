@@ -82,6 +82,7 @@ class WebServerAuthTokenRequestTest extends TestCase
         return array(
             'API without action' => array(array('module' => 'API', 'method' => 'UsersManager.getUsers')),
             'API index action' => array(array('module' => 'API', 'action' => 'index', 'method' => 'API.getBulkRequest')),
+            'embedded widget' => array(array('module' => 'Widgetize', 'action' => 'iframe', 'token_auth' => 'a-token-of-nobody')),
         );
     }
 
@@ -102,6 +103,27 @@ class WebServerAuthTokenRequestTest extends TestCase
 
         $fallbackResult = new AuthResult(AuthResult::SUCCESS, 'thor', 'thors-token');
         $auth = $this->makeAuth($this->makeFallbackAuth($fallbackResult), $expectSynchronization = false);
+
+        $this->assertSame('thor', $auth->authenticate()->getIdentity());
+    }
+
+    public function test_authenticate_ServesAnEmbeddedPageAndItsApiRequestsWithTheEmbeddedToken()
+    {
+        $fallbackAuth = $this->createMock(Auth::class);
+        $fallbackAuth->expects($this->exactly(2))->method('setTokenAuth')->with('thors-token');
+        $fallbackAuth->expects($this->exactly(2))->method('authenticate')
+                     ->willReturn(new AuthResult(AuthResult::SUCCESS, 'thor', 'thors-token'));
+        $auth = $this->makeAuth($fallbackAuth, $expectSynchronization = false);
+        $auth->setTokenAuth('thors-token');
+
+        $_GET = array('module' => 'Widgetize', 'action' => 'iframe', 'token_auth' => 'thors-token');
+        $pageResult = $auth->authenticate();
+
+        $this->assertSame('thor', $pageResult->getIdentity());
+
+        // the page hands the token it was served with to its API requests
+        $_GET = array('module' => 'API', 'method' => 'VisitsSummary.get', 'token_auth' => $pageResult->getTokenAuth(), 'force_api_session' => '0');
+        $auth->setTokenAuth($pageResult->getTokenAuth());
 
         $this->assertSame('thor', $auth->authenticate()->getIdentity());
     }
@@ -128,6 +150,7 @@ class WebServerAuthTokenRequestTest extends TestCase
             'dashboard' => array(array('module' => 'CoreHome', 'action' => 'index')),
             'no module' => array(array()),
             'API UI action' => array(array('module' => 'API', 'action' => 'listAllAPI')),
+            'session token' => array(array('module' => 'CoreHome', 'action' => 'index', 'token_auth' => 'a-session-token', 'force_api_session' => '1')),
         );
     }
 

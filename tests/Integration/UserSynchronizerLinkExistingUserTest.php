@@ -154,6 +154,34 @@ class UserSynchronizerLinkExistingUserTest extends IntegrationTestCase
         $this->assertTrue((new UserMapper())->isUserLdapUser($invitedLogin));
     }
 
+    public function test_synchronizeLdapUser_KeepsAPendingInvitation_IfTheUserCannotBeUpdated()
+    {
+        $invitedLogin = 'clint';
+        UsersManagerAPI::getInstance()->inviteUser($invitedLogin, 'clint-invited@example.org', 1);
+        $invitationBefore = $this->fetchInvitation($invitedLogin);
+
+        try {
+            // the LDAP e-mail belongs to another user, so the update fails
+            UserSynchronizer::makeConfigured()->synchronizeLdapUser($invitedLogin, $this->makeLdapUser($invitedLogin, 'natasha@example.org'));
+            $this->fail('The synchronization should fail.');
+        } catch (\Exception $e) {
+            // expected
+        }
+
+        $this->assertNotEmpty($invitationBefore['invite_token']);
+        $this->assertEquals($invitationBefore, $this->fetchInvitation($invitedLogin));
+        $this->assertFalse((new UserMapper())->isUserLdapUser($invitedLogin));
+    }
+
+    private function fetchInvitation(string $login): array
+    {
+        return Db::fetchRow(
+            'SELECT email, invite_token, invite_link_token, invite_expired_at, invite_accept_at FROM '
+                . Common::prefixTable('user') . ' WHERE login = ?',
+            array($login)
+        );
+    }
+
     private function makeLdapUser($login = self::LINKED_LOGIN, $email = self::LINKED_LDAP_EMAIL)
     {
         return array(

@@ -132,6 +132,24 @@ class WebServerAuthTokenAuthTest extends IntegrationTestCase
         $this->assertTrue(Piwik::doesUserRequirePasswordConfirmation(self::TOKEN_LOGIN));
     }
 
+    public function test_embeddedPageWithAToken_AndItsApiRequests_AreServedAsTheTokenUser()
+    {
+        $_GET = array('module' => 'Widgetize', 'action' => 'iframe', 'token_auth' => $this->tokenOfOtherUser);
+
+        $this->assertTrue($this->reloadAccessWithToken($this->tokenOfOtherUser));
+        $this->assertSame(self::TOKEN_LOGIN, Piwik::getCurrentUserLogin());
+
+        // the page hands the token it was served with to its API requests
+        $pageTokenAuth = Access::getInstance()->getTokenAuth();
+        $this->assertSame($this->tokenOfOtherUser, $pageTokenAuth);
+
+        $_GET = array('module' => 'API', 'method' => 'VisitsSummary.get', 'token_auth' => $pageTokenAuth, 'force_api_session' => '0');
+
+        $this->assertTrue($this->reloadAccessWithToken($pageTokenAuth));
+        $this->assertSame(self::TOKEN_LOGIN, Piwik::getCurrentUserLogin());
+        $this->assertTrue(Piwik::isUserHasViewAccess(1));
+    }
+
     public function test_uiRequest_IsAuthenticatedAsTheWebServerUser_AndSkipsTheirPasswordConfirmation()
     {
         $_GET = array('module' => 'CoreHome', 'action' => 'index');

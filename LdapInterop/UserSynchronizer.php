@@ -183,7 +183,8 @@ class UserSynchronizer
                 $isLinkedToLdapNow = !$userMapper->isUserLdapUser($existingUser['login']);
 
                 // accept a pending invitation first, so that replacing the e-mail below does not send a new one
-                if (!empty($existingUser['invite_token'])) {
+                $hasAcceptedInvite = !empty($existingUser['invite_token']);
+                if ($hasAcceptedInvite) {
                     $this->autoAcceptInvite($syncLogin);
                 }
 
@@ -198,23 +199,32 @@ class UserSynchronizer
                     $user = $userMapper->createPiwikUserFromLdapUser($ldapUser);
                 }
 
-                if (Config::getShouldSynchronizeUsersAfterLogin()) {
-                    $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = false;
-                    self::$allowUpdateUser = true;
-                    try {
-                        $usersManagerApi->updateUser($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true, false);
-                    } finally {
-                        $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = true;
-                        self::$allowUpdateUser = false;
+                try {
+                    if (Config::getShouldSynchronizeUsersAfterLogin()) {
+                        $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = false;
+                        self::$allowUpdateUser = true;
+                        try {
+                            $usersManagerApi->updateUser($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true, false);
+                        } finally {
+                            $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = true;
+                            self::$allowUpdateUser = false;
+                        }
+                    } else {
+                        self::$allowUpdateUser = true;
+                        try {
+                            // @phpstan-ignore argument.type, argument.type (the UserUpdater @param bool docblocks are too narrow; it forwards strings to API::updateUser)
+                            $userUpdater->updateUserWithoutCurrentPassword($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true);
+                        } finally {
+                            self::$allowUpdateUser = false;
+                        }
                     }
-                } else {
-                    self::$allowUpdateUser = true;
-                    try {
-                        // @phpstan-ignore argument.type, argument.type (the UserUpdater @param bool docblocks are too narrow; it forwards strings to API::updateUser)
-                        $userUpdater->updateUserWithoutCurrentPassword($syncLogin, $user['password'], $user['email'], $isPasswordHashed = true);
-                    } finally {
-                        self::$allowUpdateUser = false;
+                } catch (\Throwable $e) {
+                    // the user is not synchronized, so the invitation stays pending as it was
+                    if ($hasAcceptedInvite) {
+                        $this->restoreInvite($existingUser);
                     }
+
+                    throw $e;
                 }
 
                 // manually reset ts_password_modified to user creation date since it will just cause sessions to prematurely expire
@@ -460,5 +470,22 @@ class UserSynchronizer
     {
         $sql = "UPDATE " . Common::prefixTable('user') . " SET invite_token = null, invite_link_token = null, invite_expired_at = null, invite_accept_at = ?  WHERE login = ?";
         Db::query($sql, [Date::now()->getDatetime(), $login]);
+    }
+
+    /**
+     * Writes back the invitation columns {@link self::autoAcceptInvite()} cleared.
+     *
+     * @param array $existingUser The user row as it was before the invitation was accepted.
+     */
+    private function restoreInvite(array $existingUser): void
+    {
+        $sql = "UPDATE " . Common::prefixTable('user') . " SET invite_token = ?, invite_link_token = ?, invite_expired_at = ?, invite_accept_at = ? WHERE login = ?";
+        Db::query($sql, [
+            $existingUser['invite_token'],
+            $existingUser['invite_link_token'] ?? null,
+            $existingUser['invite_expired_at'] ?? null,
+            $existingUser['invite_accept_at'] ?? null,
+            $existingUser['login'],
+        ]);
     }
 }

@@ -55,46 +55,90 @@ class WebServerAuthLdapUserNotFoundTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_authenticate_Fails_IfLdapNoLongerReturnsAnLdapUser()
+    public function test_authenticate_Fails_AndEndsTheUsersSessions_IfLdapNoLongerReturnsAnLdapUser()
     {
-        $result = $this->makeAuth($isLdapUser = true)->authenticate();
+        $result = $this->makeAuth($isLdapUser = true, $expectSessionsEnded = true)->authenticate();
 
         $this->assertEquals(AuthResult::FAILURE, $result->getCode());
     }
 
     public function test_authenticate_Succeeds_IfLdapDoesNotReturnAUserThatIsNotAnLdapUser()
     {
-        $result = $this->makeAuth($isLdapUser = false)->authenticate();
+        $result = $this->makeAuth($isLdapUser = false, $expectSessionsEnded = false)->authenticate();
 
         $this->assertEquals(AuthResult::SUCCESS_SUPERUSER_AUTH_CODE, $result->getCode());
         $this->assertEquals(self::WEB_SERVER_LOGIN, $result->getIdentity());
     }
 
-    private function makeAuth($isLdapUser)
+    public function test_authenticate_Succeeds_IfLdapReturnsTheUserForTheLoginWithoutTheUsernameSuffix()
+    {
+        $login = self::WEB_SERVER_LOGIN . '@example.com';
+        $_SERVER['REMOTE_USER'] = $login;
+        Config::getInstance()->LoginLdap['user_email_suffix'] = '@example.com';
+
+        // the lookup appends the suffix, so only the login without it is the user's LDAP entry
+        $ldapEntries = array(self::WEB_SERVER_LOGIN => array('uid' => array($login)));
+
+        $result = $this->makeAuth($isLdapUser = true, $expectSessionsEnded = false, $login, $ldapEntries)->authenticate();
+
+        $this->assertEquals(AuthResult::SUCCESS_SUPERUSER_AUTH_CODE, $result->getCode());
+        $this->assertEquals($login, $result->getIdentity());
+    }
+
+    public function test_authenticate_Fails_IfLdapDoesNotReturnTheUserWithoutTheUsernameSuffixEither()
+    {
+        $login = self::WEB_SERVER_LOGIN . '@example.com';
+        $_SERVER['REMOTE_USER'] = $login;
+        Config::getInstance()->LoginLdap['user_email_suffix'] = '@example.com';
+
+        $result = $this->makeAuth($isLdapUser = true, $expectSessionsEnded = true, $login)->authenticate();
+
+        $this->assertEquals(AuthResult::FAILURE, $result->getCode());
+    }
+
+    public function test_authenticate_DoesNotLookUpAnEmptyLogin_IfTheLoginIsTheUsernameSuffix()
+    {
+        $login = '@example.com';
+        $_SERVER['REMOTE_USER'] = $login;
+        Config::getInstance()->LoginLdap['user_email_suffix'] = '@example.com';
+
+        // an empty login would match any entry
+        $ldapEntries = array('' => array('uid' => array('somebody')));
+
+        $result = $this->makeAuth($isLdapUser = true, $expectSessionsEnded = true, $login, $ldapEntries)->authenticate();
+
+        $this->assertEquals(AuthResult::FAILURE, $result->getCode());
+    }
+
+    private function makeAuth($isLdapUser, $expectSessionsEnded, $login = self::WEB_SERVER_LOGIN, $ldapEntries = array())
     {
         $auth = new WebServerAuth($this->createMock(LoggerInterface::class));
 
         $usersModel = $this->getMockBuilder(UserModel::class)
-                           ->onlyMethods(array('getUser', 'generateRandomTokenAuth'))
+                           ->onlyMethods(array('getUser', 'generateRandomTokenAuth', 'invalidateUserSessions', 'deleteUserSessions'))
                            ->getMock();
         $usersModel->method('getUser')->willReturn(
-            array('login' => self::WEB_SERVER_LOGIN, 'superuser_access' => 1, 'password' => 'whatever')
+            array('login' => $login, 'superuser_access' => 1, 'password' => 'whatever')
         );
         $usersModel->method('generateRandomTokenAuth')->willReturn('atoken');
+        $usersModel->expects($expectSessionsEnded ? $this->once() : $this->never())
+                   ->method('deleteUserSessions')->with($login);
         $auth->setUsersModel($usersModel);
 
-        // LDAP returns nobody, eg because the user no longer matches the required group or filter
+        // LDAP returns nobody for the login, eg because the user no longer matches the required group or filter
         $ldapUsers = $this->getMockBuilder(LdapUsers::class)
                           ->disableOriginalConstructor()
                           ->onlyMethods(array('getUser'))
                           ->getMock();
-        $ldapUsers->method('getUser')->willReturn(null);
+        $ldapUsers->method('getUser')->willReturnCallback(function ($username) use ($ldapEntries) {
+            return $ldapEntries[$username] ?? null;
+        });
         $auth->setLdapUsers($ldapUsers);
 
         $userMapper = $this->getMockBuilder(UserMapper::class)
                            ->onlyMethods(array('isUserLdapUser'))
                            ->getMock();
-        $userMapper->method('isUserLdapUser')->with(self::WEB_SERVER_LOGIN)->willReturn($isLdapUser);
+        $userMapper->method('isUserLdapUser')->with($login)->willReturn($isLdapUser);
 
         $synchronizer = $this->getMockBuilder(UserSynchronizer::class)
                              ->onlyMethods(array('synchronizeLdapUser', 'synchronizePiwikAccessFromLdap'))
