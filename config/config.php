@@ -15,7 +15,7 @@ return [
 
     'observers.global' => \Piwik\DI::add([
         ['Login.userRequiresPasswordConfirmation', \Piwik\DI::value(function (&$requiresPasswordConfirmation, $login) {
-            if (\Piwik\Plugins\LoginLdap\Auth\WebServerAuth::isCurrentRequestWebServerAuthenticated()) {
+            if (\Piwik\Plugins\LoginLdap\Auth\WebServerAuth::isCurrentUserWebServerAuthenticated()) {
                 $requiresPasswordConfirmation = false;
                 return;
             }
