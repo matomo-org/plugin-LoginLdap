@@ -252,7 +252,7 @@ class WebServerAuth extends Base
         // AuthenticationToken is only available since Matomo 5.4.0; earlier versions read the request parameters
         if (!class_exists(AuthenticationToken::class)) {
             return Common::getRequestVar('token_auth', '', 'string') !== ''
-                && !Common::getRequestVar('force_api_session', 0);
+                && !Common::getRequestVar('force_api_session', '0');
         }
 
         $token = StaticContainer::get(AuthenticationToken::class);
