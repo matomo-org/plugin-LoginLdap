@@ -183,8 +183,8 @@ class UserSynchronizer
                 $isLinkedToLdapNow = !$userMapper->isUserLdapUser($existingUser['login']);
 
                 // accept a pending invitation first, so that replacing the e-mail below does not send a new one
-                $hasAcceptedInvite = !empty($existingUser['invite_token']);
-                if ($hasAcceptedInvite) {
+                $hadPendingInvite = !empty($existingUser['invite_token']);
+                if ($hadPendingInvite) {
                     $this->autoAcceptInvite($syncLogin);
                 }
 
@@ -219,7 +219,7 @@ class UserSynchronizer
                     }
                 } catch (\Throwable $e) {
                     // the user is not synchronized, so the invitation stays pending as it was
-                    if ($hasAcceptedInvite) {
+                    if ($hadPendingInvite) {
                         $this->restoreInvite($existingUser);
                     }
 

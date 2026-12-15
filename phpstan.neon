@@ -36,18 +36,22 @@ parameters:
         -
             identifier: function.alreadyNarrowedType
             path: LdapInterop/UserSynchronizer.php
+            count: 1
             reportUnmatched: false
         -
             identifier: function.impossibleType
             path: LdapInterop/UserSynchronizer.php
+            count: 1
             reportUnmatched: false
         -
             identifier: function.alreadyNarrowedType
             path: Auth/WebServerAuth.php
+            count: 1
             reportUnmatched: false
         -
             identifier: function.impossibleType
             path: Auth/WebServerAuth.php
+            count: 1
             reportUnmatched: false
     bootstrapFiles:
         - ../../bootstrap-phpstan.php

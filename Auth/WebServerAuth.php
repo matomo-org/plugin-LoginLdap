@@ -12,7 +12,6 @@ namespace Piwik\Plugins\LoginLdap\Auth;
 use Exception;
 use Piwik\Auth;
 use Piwik\AuthResult;
-use Piwik\Common;
 use Piwik\Container\StaticContainer;
 use Piwik\Piwik;
 use Piwik\Plugins\LoginLdap\Config;
@@ -22,6 +21,7 @@ use Piwik\Plugins\LoginLdap\Model\LdapUsers;
 use Piwik\Plugins\LoginLdap\UserIdentity;
 use Piwik\Plugins\UsersManager\API as UsersManagerAPI;
 use Piwik\Plugins\UsersManager\Model as UserModel;
+use Piwik\Request;
 use Piwik\Request\AuthenticationToken;
 use Piwik\Session;
 use Piwik\Session\SessionFingerprint;
@@ -251,8 +251,10 @@ class WebServerAuth extends Base
 
         // AuthenticationToken is only available since Matomo 5.4.0; earlier versions read the request parameters
         if (!class_exists(AuthenticationToken::class)) {
-            return Common::getRequestVar('token_auth', '', 'string') !== ''
-                && !Common::getRequestVar('force_api_session', '0');
+            $request = Request::fromRequest();
+
+            return $request->getStringParameter('token_auth', '') !== ''
+                && !$request->getBoolParameter('force_api_session', false);
         }
 
         $token = StaticContainer::get(AuthenticationToken::class);
