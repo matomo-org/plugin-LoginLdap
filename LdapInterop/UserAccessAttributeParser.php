@@ -159,7 +159,7 @@ class UserAccessAttributeParser
         $attributeValue = trim($attributeValue ?? '');
 
         if (
-            $attributeValue == 1
+            $attributeValue === '1'
             || strtolower($attributeValue) == 'true'
             || $attributeValue === ''
         ) { // special case when not managing multiple Piwik instances

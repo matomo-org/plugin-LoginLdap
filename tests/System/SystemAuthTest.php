@@ -48,11 +48,6 @@ class SystemAuthTest extends LdapIntegrationTest
         parent::setUp();
 
         $this->addPreexistingSuperUser();
-        $this->superUserTokenAuth = API::getInstance()->createAppSpecificTokenAuth(
-            self::TEST_SUPERUSER_LOGIN,
-            self::TEST_SUPERUSER_PASS,
-            'test'
-        );
     }
 
     public function tearDown(): void
@@ -157,6 +152,13 @@ class SystemAuthTest extends LdapIntegrationTest
 
         // make sure our superuser is synchronized before hand
         $this->authenticateUserOnce($authStrategy);
+
+        // linking the preexisting user to LDAP revokes its tokens, so create the token afterwards
+        $this->superUserTokenAuth = API::getInstance()->createAppSpecificTokenAuth(
+            self::TEST_SUPERUSER_LOGIN,
+            self::TEST_SUPERUSER_PASS,
+            'test'
+        );
     }
 
     private function getSuperUserTokenAuth()

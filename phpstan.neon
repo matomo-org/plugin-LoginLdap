@@ -24,6 +24,16 @@ parameters:
           path: LoginLdap.php
           count: 1
           reportUnmatched: false
+        # the method_exists() guards for Model::invalidateUserSessions() are always true on Matomo versions that have
+        # the method and analyses clean on the minimum-required Matomo, which predates it
+        - identifier: function.alreadyNarrowedType
+          path: LdapInterop/UserSynchronizer.php
+          count: 1
+          reportUnmatched: false
+        - identifier: function.alreadyNarrowedType
+          path: Auth/WebServerAuth.php
+          count: 1
+          reportUnmatched: false
     bootstrapFiles:
         - ../../bootstrap-phpstan.php
     universalObjectCratesClasses:

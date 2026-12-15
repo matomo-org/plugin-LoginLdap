@@ -310,6 +310,37 @@ class UserAccessAttributeParserTest extends TestCase
         $this->assertTrue($this->userAccessAttributeParser->getSuperUserAccessFromSuperUserAttribute('matomo-prod-eu;matomo-prod'));
     }
 
+    /**
+     * @dataProvider getNumericValuesThatAreNotOne
+     */
+    public function test_getSuperUserAccessFromSuperUserAttribute_ReturnsFalse_IfNumericValueIsNotExactlyOne($attributeValue)
+    {
+        $this->userAccessAttributeParser->setThisPiwikInstanceName('7');
+
+        $this->assertFalse($this->userAccessAttributeParser->getSuperUserAccessFromSuperUserAttribute($attributeValue));
+    }
+
+    public function getNumericValuesThatAreNotOne()
+    {
+        // each of these equals 1 in a loose comparison, but only names another instance
+        return array(
+            'leading zero' => array('07'),
+            'leading zeros' => array('001'),
+            'decimal' => array('1.0'),
+            'exponent' => array('1e0'),
+            'plus sign' => array('+1'),
+        );
+    }
+
+    public function test_getSuperUserAccessFromSuperUserAttribute_ReturnsTrue_IfNumericInstanceNameMatchesExactly()
+    {
+        $this->userAccessAttributeParser->setThisPiwikInstanceName('07');
+
+        $this->assertTrue($this->userAccessAttributeParser->getSuperUserAccessFromSuperUserAttribute('07'));
+        $this->assertTrue($this->userAccessAttributeParser->getSuperUserAccessFromSuperUserAttribute('1'));
+        $this->assertFalse($this->userAccessAttributeParser->getSuperUserAccessFromSuperUserAttribute('7'));
+    }
+
     public function test_getSuperUserAccessFromSuperUserAttribute_ReturnsFalse_IfInstanceNotInAttribute()
     {
         $this->userAccessAttributeParser->setThisPiwikInstanceName('myPiwik');
