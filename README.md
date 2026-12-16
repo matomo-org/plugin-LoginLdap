@@ -114,7 +114,7 @@ _Note: A user that was synchronized from LDAP and that LDAP no longer returns, e
 ### Linking existing Matomo users
 
 When a user that LDAP returns has the same login as an existing Matomo user that is not an LDAP user yet, the existing user is linked to LDAP:
-its password and e-mail are replaced by the LDAP ones, and its app tokens (and, on Matomo 5.9 and later, its sessions) are revoked. Users linked by LoginLdap 5.2.10 or earlier
+its password and e-mail are replaced by the LDAP ones, and its app tokens and sessions are revoked. Users linked by LoginLdap 5.2.10 or earlier
 kept their app tokens: ask them to review their app tokens (Personal > Security).
 
 ### Authenticating with Kerberos
