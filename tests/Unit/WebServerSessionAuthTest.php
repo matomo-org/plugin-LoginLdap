@@ -141,6 +141,42 @@ class WebServerSessionAuthTest extends TestCase
         );
     }
 
+    /**
+     * @dataProvider getRemoteUsersOfASuffixedSessionUser
+     */
+    public function test_authenticate_WithTheUsernameSuffix_KeepsOnlyTheSessionOfTheSuffixedAssertedLogin($remoteUser, $isKept)
+    {
+        Config::getInstance()->LoginLdap = array(
+            'use_webserver_auth' => 1,
+            'strip_domain_from_web_auth' => 0,
+            'user_email_suffix' => '@shield.test',
+            'append_user_email_suffix_to_username' => 1,
+        );
+        $_SESSION[SessionFingerprint::USER_NAME_SESSION_VAR_NAME] = self::SESSION_USER . '@shield.test';
+
+        $_SERVER['REMOTE_USER'] = $remoteUser;
+
+        $result = $this->makeAuth($this->makeWrappedAuth($isCalled = $isKept))->authenticate();
+
+        if ($isKept) {
+            $this->assertEquals(AuthResult::SUCCESS, $result->getCode());
+            $this->assertSessionWasKept(self::SESSION_USER . '@shield.test');
+        } else {
+            $this->assertEquals(AuthResult::FAILURE, $result->getCode());
+            $this->assertSessionWasEnded();
+        }
+    }
+
+    public function getRemoteUsersOfASuffixedSessionUser()
+    {
+        return array(
+            // users are synchronized to the asserted login with the suffix appended
+            'the asserted login' => array(self::SESSION_USER, true),
+            'the asserted login with the suffix' => array(self::SESSION_USER . '@shield.test', true),
+            'a different user' => array('bob', false),
+        );
+    }
+
     public function test_authenticate_UsesTheSessionAuth_IfTheAssertedLoginDiffersOnlyByAsciiCase()
     {
         $_SERVER['REMOTE_USER'] = ucfirst(self::SESSION_USER);
@@ -203,9 +239,9 @@ class WebServerSessionAuthTest extends TestCase
         $this->assertSessionWasEnded();
     }
 
-    private function assertSessionWasKept()
+    private function assertSessionWasKept($sessionUser = self::SESSION_USER)
     {
-        $this->assertEquals(self::SESSION_USER, (new SessionFingerprint())->getUser());
+        $this->assertEquals($sessionUser, (new SessionFingerprint())->getUser());
         $this->assertArrayHasKey(self::OTHER_SESSION_NAMESPACE, $_SESSION);
     }
 

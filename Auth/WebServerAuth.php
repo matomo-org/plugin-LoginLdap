@@ -16,6 +16,7 @@ use Piwik\Container\StaticContainer;
 use Piwik\Piwik;
 use Piwik\Plugins\LoginLdap\Config;
 use Piwik\Plugins\LoginLdap\Ldap\Exceptions\ConnectionException;
+use Piwik\Plugins\LoginLdap\LdapInterop\UserMapper;
 use Piwik\Plugins\LoginLdap\LdapInterop\UserSynchronizer;
 use Piwik\Plugins\LoginLdap\Model\LdapUsers;
 use Piwik\Plugins\LoginLdap\UserIdentity;
@@ -74,7 +75,7 @@ class WebServerAuth extends Base
 
                 return $this->tryFallbackAuth($onlySuperUsers = false, $this->fallbackAuth);
             } elseif (self::isRequestAuthenticatedByTokenAuth()) {
-                $this->logger->debug("using web server authentication, but API and tracking requests are authenticated by their token_auth.");
+                $this->logger->debug("using web server authentication, but this request is authenticated by its token_auth.");
 
                 return $this->tryFallbackAuth($onlySuperUsers = false, $this->fallbackAuth);
             } else {
@@ -219,8 +220,28 @@ class WebServerAuth extends Base
 
         $currentUserLogin = Piwik::getCurrentUserLogin();
 
-        return $currentUserLogin !== 'anonymous'
-            && UserIdentity::isSameLogin((string) self::getAssertedLogin(), $currentUserLogin);
+        return $currentUserLogin !== 'anonymous' && self::isAssertedLogin($currentUserLogin);
+    }
+
+    /**
+     * Returns whether the given Matomo login is the one the web server asserted: the asserted login itself, or,
+     * when the username suffix is appended to LDAP logins, the asserted login with that suffix, which is the
+     * Matomo login the user is synchronized to.
+     *
+     * @internal
+     * @param string $login
+     * @return bool
+     */
+    public static function isAssertedLogin(string $login): bool
+    {
+        $assertedLogin = self::getAssertedLogin();
+
+        if ($assertedLogin === null) {
+            return false;
+        }
+
+        return UserIdentity::isSameLogin($assertedLogin, $login)
+            || UserIdentity::isSameLogin(UserMapper::makeConfigured()->getExpectedLdapUsername($assertedLogin), $login);
     }
 
     /**
