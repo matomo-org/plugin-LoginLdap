@@ -20,6 +20,7 @@ use Piwik\Plugins\LoginLdap\LdapInterop\UserMapper;
 use Piwik\Plugins\UsersManager\API as UsersManagerAPI;
 use Piwik\Plugins\UsersManager\Model as UserModel;
 use Piwik\Tests\Framework\Fixture;
+use Piwik\Tests\Framework\Mock\FakeAccess;
 use Piwik\Tests\Framework\TestCase\IntegrationTestCase;
 
 /**
@@ -52,6 +53,11 @@ class WebServerAuthTokenAuthTest extends IntegrationTestCase
     private $authBackup;
 
     /**
+     * @var mixed
+     */
+    private $accessBackup;
+
+    /**
      * @var string
      */
     private $tokenOfOtherUser;
@@ -63,6 +69,7 @@ class WebServerAuthTokenAuthTest extends IntegrationTestCase
         $this->configBackup = Config::getInstance()->LoginLdap;
         $this->getBackup = $_GET;
         $this->authBackup = StaticContainer::get('Piwik\Auth');
+        $this->accessBackup = StaticContainer::get('Piwik\Access');
 
         Fixture::createWebsite('2013-01-01 00:00:00');
 
@@ -95,6 +102,7 @@ class WebServerAuthTokenAuthTest extends IntegrationTestCase
         unset($_SERVER['REMOTE_USER']);
         $_GET = $this->getBackup;
         StaticContainer::getContainer()->set('Piwik\Auth', $this->authBackup);
+        StaticContainer::getContainer()->set('Piwik\Access', $this->accessBackup);
         Config::getInstance()->LoginLdap = $this->configBackup;
 
         parent::tearDown();
@@ -160,6 +168,35 @@ class WebServerAuthTokenAuthTest extends IntegrationTestCase
 
         $this->assertTrue(WebServerAuth::isCurrentUserWebServerAuthenticated());
         $this->assertFalse(Piwik::doesUserRequirePasswordConfirmation(self::WEB_SERVER_LOGIN));
+    }
+
+    public function test_webServerUser_WithTheUsernameSuffix_SkipsTheirPasswordConfirmation()
+    {
+        Config::getInstance()->LoginLdap = array_merge(Config::getInstance()->LoginLdap, array(
+            'user_email_suffix' => '@shield.test',
+            'append_user_email_suffix_to_username' => 1,
+        ));
+        $suffixedLogin = self::WEB_SERVER_LOGIN . '@shield.test';
+        UsersManagerAPI::getInstance()->addUser($suffixedLogin, 'suffixed-user-password-1', 'tony@shield.test');
+        (new UserMapper())->markUserAsLdapUser($suffixedLogin);
+
+        // the request is served as the user the asserted login is synchronized to
+        $this->setCurrentUser($suffixedLogin);
+        $this->assertTrue(WebServerAuth::isCurrentUserWebServerAuthenticated());
+        $this->assertFalse(Piwik::doesUserRequirePasswordConfirmation($suffixedLogin));
+
+        // but not as any other user
+        $this->setCurrentUser(self::TOKEN_LOGIN);
+        $this->assertFalse(WebServerAuth::isCurrentUserWebServerAuthenticated());
+        $this->assertTrue(Piwik::doesUserRequirePasswordConfirmation(self::TOKEN_LOGIN));
+    }
+
+    private function setCurrentUser(string $login): void
+    {
+        $access = new FakeAccess();
+        FakeAccess::$identity = $login;
+        FakeAccess::$superUser = false;
+        StaticContainer::getContainer()->set('Piwik\Access', $access);
     }
 
     private function reloadAccessWithToken(string $tokenAuth): bool

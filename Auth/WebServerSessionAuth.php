@@ -13,7 +13,6 @@ use Piwik\AuthResult;
 use Piwik\Container\StaticContainer;
 use Piwik\Log\LoggerInterface;
 use Piwik\Plugins\LoginLdap\Config;
-use Piwik\Plugins\LoginLdap\UserIdentity;
 use Piwik\Session\SessionAuth;
 use Piwik\Session\SessionFingerprint;
 
@@ -102,7 +101,7 @@ class WebServerSessionAuth extends SessionAuth
 
         $sessionUser = (new SessionFingerprint())->getUser();
 
-        if (empty($sessionUser) || UserIdentity::isSameLogin($assertedLogin, $sessionUser)) {
+        if (empty($sessionUser) || WebServerAuth::isAssertedLogin($sessionUser)) {
             return null;
         }
 
