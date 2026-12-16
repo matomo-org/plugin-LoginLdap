@@ -288,7 +288,7 @@ class LdapUserSynchronizationTest extends LdapIntegrationTest
         $this->assertPasswordIsRandomPlaceholder($user['password']);
 
         // the placeholder is regenerated when re-synchronizing. This does not invalidate existing
-        // sessions, since UserSynchronizer resets ts_password_modified afterwards.
+        // sessions, since UserSynchronizer keeps ts_password_modified as it was.
         $this->authenticateViaLdap();
 
         $userAgain = $this->getUser(self::TEST_LOGIN);

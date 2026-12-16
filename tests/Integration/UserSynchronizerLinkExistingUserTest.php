@@ -15,10 +15,12 @@ use Piwik\Common;
 use Piwik\Config;
 use Piwik\Date;
 use Piwik\Db;
+use Piwik\EventDispatcher;
 use Piwik\Plugins\LoginLdap\LdapInterop\UserMapper;
 use Piwik\Plugins\LoginLdap\LdapInterop\UserSynchronizer;
 use Piwik\Plugins\UsersManager\API as UsersManagerAPI;
 use Piwik\Plugins\UsersManager\Model as UserModel;
+use Piwik\Session\SessionAuth;
 use Piwik\Session\SessionFingerprint;
 use Piwik\Tests\Framework\Fixture;
 use Piwik\Tests\Framework\TestCase\IntegrationTestCase;
@@ -54,6 +56,11 @@ class UserSynchronizerLinkExistingUserTest extends IntegrationTestCase
      */
     private $sessionIds = array();
 
+    /**
+     * @var bool whether updating a user fails after the user is written
+     */
+    private static $failAfterUserUpdate = false;
+
     public function setUp(): void
     {
         parent::setUp();
@@ -78,6 +85,8 @@ class UserSynchronizerLinkExistingUserTest extends IntegrationTestCase
     public function tearDown(): void
     {
         Config::getInstance()->LoginLdap = $this->configBackup;
+        self::$failAfterUserUpdate = false;
+        $_SESSION = array();
 
         parent::tearDown();
     }
@@ -167,6 +176,81 @@ class UserSynchronizerLinkExistingUserTest extends IntegrationTestCase
         $this->assertNotEmpty($invitationBefore['invite_token']);
         $this->assertEquals($invitationBefore, $this->fetchInvitation($invitedLogin));
         $this->assertFalse((new UserMapper())->isUserLdapUser($invitedLogin));
+    }
+
+    public function test_synchronizeLdapUser_EndsTheSessionsStartedBeforeTheLink_AlsoAfterLaterSynchronizations()
+    {
+        // the user and its password are older than its session
+        Db::query(
+            'UPDATE ' . Common::prefixTable('user') . ' SET date_registered = ?, ts_password_modified = ? WHERE login = ?',
+            array('2020-01-01 00:00:00', '2020-01-01 00:00:00', self::LINKED_LOGIN)
+        );
+        $sessionStartedBeforeTheLink = Date::now()->getTimestampUTC() - 60;
+        $this->assertTrue($this->authenticatesBySessionStartedAt(self::LINKED_LOGIN, $sessionStartedBeforeTheLink));
+
+        UserSynchronizer::makeConfigured()->synchronizeLdapUser(self::LINKED_LOGIN, $this->makeLdapUser());
+
+        $this->assertFalse($this->authenticatesBySessionStartedAt(self::LINKED_LOGIN, $sessionStartedBeforeTheLink));
+
+        // synchronizing the linked user again keeps the time it was linked at
+        UserSynchronizer::makeConfigured()->synchronizeLdapUser(self::LINKED_LOGIN, $this->makeLdapUser());
+
+        $this->assertFalse($this->authenticatesBySessionStartedAt(self::LINKED_LOGIN, $sessionStartedBeforeTheLink));
+        $this->assertTrue($this->authenticatesBySessionStartedAt(self::LINKED_LOGIN, Date::now()->getTimestampUTC()));
+    }
+
+    public function test_synchronizeLdapUser_KeepsThePasswordChangeTime_OfAnAlreadyLinkedLdapUser()
+    {
+        (new UserMapper())->markUserAsLdapUser(self::LINKED_LOGIN);
+        Db::query(
+            'UPDATE ' . Common::prefixTable('user') . ' SET ts_password_modified = ? WHERE login = ?',
+            array('2020-06-01 00:00:00', self::LINKED_LOGIN)
+        );
+
+        UserSynchronizer::makeConfigured()->synchronizeLdapUser(self::LINKED_LOGIN, $this->makeLdapUser());
+
+        $this->assertSame('2020-06-01 00:00:00', $this->model->getUser(self::LINKED_LOGIN)['ts_password_modified']);
+    }
+
+    public function test_synchronizeLdapUser_RevokesTheCredentials_IfTheUpdateFailsAfterTheUserIsWritten()
+    {
+        $invitedLogin = 'clint';
+        UsersManagerAPI::getInstance()->inviteUser($invitedLogin, 'clint-invited@example.org', 1);
+        $this->model->addTokenAuth($invitedLogin, md5($invitedLogin . 'token'), 'app token', Date::now()->getDatetime());
+
+        self::$failAfterUserUpdate = true;
+        EventDispatcher::getInstance()->addObserver('UsersManager.updateUser.end', function () {
+            if (self::$failAfterUserUpdate) {
+                throw new \Exception('The notification could not be sent.');
+            }
+        });
+
+        try {
+            UserSynchronizer::makeConfigured()->synchronizeLdapUser($invitedLogin, $this->makeLdapUser($invitedLogin, 'clint@ldap.example.org'));
+            $this->fail('The synchronization should fail.');
+        } catch (\Exception $e) {
+            $this->assertStringStartsWith('The notification could not be sent.', $e->getMessage());
+        }
+
+        // the user already has the LDAP credentials, so its invitation is not restored and its app tokens are revoked
+        $invitation = $this->fetchInvitation($invitedLogin);
+        $this->assertSame('clint@ldap.example.org', $invitation['email']);
+        $this->assertNull($invitation['invite_token']);
+        $this->assertEmpty($this->model->getAllNonSystemTokensForLogin($invitedLogin));
+    }
+
+    /**
+     * Returns whether core's session authentication accepts a session of the user started at the given time.
+     */
+    private function authenticatesBySessionStartedAt(string $login, int $startTime): bool
+    {
+        $_SESSION = array();
+        (new SessionFingerprint())->initialize($login, 'session-token', false, $startTime);
+
+        $result = (new SessionAuth(new UserModel(), $shouldDestroySession = false))->authenticate();
+        $_SESSION = array();
+
+        return $result->wasAuthenticationSuccessful();
     }
 
     private function fetchInvitation(string $login): array

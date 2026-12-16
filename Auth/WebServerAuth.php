@@ -75,7 +75,7 @@ class WebServerAuth extends Base
 
                 return $this->tryFallbackAuth($onlySuperUsers = false, $this->fallbackAuth);
             } elseif (self::isRequestAuthenticatedByTokenAuth()) {
-                $this->logger->debug("using web server authentication, but API and tracking requests are authenticated by their token_auth.");
+                $this->logger->debug("using web server authentication, but this request is authenticated by its token_auth.");
 
                 return $this->tryFallbackAuth($onlySuperUsers = false, $this->fallbackAuth);
             } else {
