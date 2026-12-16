@@ -13,14 +13,20 @@ use Exception;
 use Piwik\Auth;
 use Piwik\AuthResult;
 use Piwik\Container\StaticContainer;
+use Piwik\Piwik;
 use Piwik\Plugins\LoginLdap\Config;
 use Piwik\Plugins\LoginLdap\Ldap\Exceptions\ConnectionException;
+use Piwik\Plugins\LoginLdap\LdapInterop\UserMapper;
 use Piwik\Plugins\LoginLdap\LdapInterop\UserSynchronizer;
 use Piwik\Plugins\LoginLdap\Model\LdapUsers;
+use Piwik\Plugins\LoginLdap\UserIdentity;
 use Piwik\Plugins\UsersManager\API as UsersManagerAPI;
 use Piwik\Plugins\UsersManager\Model as UserModel;
+use Piwik\Request;
+use Piwik\Request\AuthenticationToken;
 use Piwik\Session;
 use Piwik\Session\SessionFingerprint;
+use Piwik\SettingsServer;
 
 /**
  * Auth implementation that assumes the web server that hosts Piwik has authenticated
@@ -67,6 +73,10 @@ class WebServerAuth extends Base
 
             if (empty($webServerAuthUser)) {
                 $this->logger->debug("using web server authentication, but REMOTE_USER server variable not found.");
+
+                return $this->tryFallbackAuth($onlySuperUsers = false, $this->fallbackAuth);
+            } elseif (self::isRequestAuthenticatedByTokenAuth()) {
+                $this->logger->debug("using web server authentication, but this request is authenticated by its token_auth.");
 
                 return $this->tryFallbackAuth($onlySuperUsers = false, $this->fallbackAuth);
             } else {
@@ -182,9 +192,8 @@ class WebServerAuth extends Base
     /**
      * Returns whether the web server authenticated somebody for this request.
      *
-     * Callers use this to skip Matomo's own password confirmation, so it has to agree with
-     * {@link self::getAssertedLogin()}: an assertion naming nobody authenticates nobody, and must not skip
-     * anything.
+     * It has to agree with {@link self::getAssertedLogin()}: an assertion naming nobody authenticates nobody.
+     * To skip Matomo's own password confirmation, use {@link self::isCurrentUserWebServerAuthenticated()}.
      *
      * @return bool
      */
@@ -195,16 +204,155 @@ class WebServerAuth extends Base
         return $auth instanceof WebServerAuth && self::getAssertedLogin() !== null;
     }
 
+    /**
+     * Returns whether the web server authenticated the user this request is served as.
+     *
+     * Callers use this to skip Matomo's own password confirmation. A request served as a different user than
+     * the web server asserted, such as an API request authenticated by another user's token_auth, has no web
+     * server login standing in for that user's password, so it must not skip anything.
+     *
+     * @return bool
+     */
+    public static function isCurrentUserWebServerAuthenticated(): bool
+    {
+        if (!self::isCurrentRequestWebServerAuthenticated()) {
+            return false;
+        }
+
+        $currentUserLogin = Piwik::getCurrentUserLogin();
+
+        return $currentUserLogin !== 'anonymous' && self::isAssertedLogin($currentUserLogin);
+    }
+
+    /**
+     * Returns whether the given Matomo login is the one the web server asserted: the asserted login itself, or,
+     * when the username suffix is appended to LDAP logins, the asserted login with that suffix, which is the
+     * Matomo login the user is synchronized to.
+     *
+     * @internal
+     * @param string $login
+     * @return bool
+     */
+    public static function isAssertedLogin(string $login): bool
+    {
+        $assertedLogin = self::getAssertedLogin();
+
+        if ($assertedLogin === null) {
+            return false;
+        }
+
+        return UserIdentity::isSameLogin($assertedLogin, $login)
+            || UserIdentity::isSameLogin(UserMapper::makeConfigured()->getExpectedLdapUsername($assertedLogin), $login);
+    }
+
+    /**
+     * Returns whether this request is authenticated by its token_auth instead of the web server's login.
+     *
+     * Reporting API and tracking requests are authenticated by their token_auth, as in the other auth modes.
+     * The API check mirrors core's Request::isApiHttpRequest(), which is internal and not available in every
+     * supported Matomo version.
+     *
+     * Other requests that carry a token_auth which is not a session token, such as an embedded widget or
+     * dashboard, are authenticated by that token too, as core does when it starts no session for them. The
+     * page then hands the same token to its own API requests.
+     *
+     * @return bool
+     */
+    private static function isRequestAuthenticatedByTokenAuth(): bool
+    {
+        if (SettingsServer::isTrackerApiRequest()) {
+            return true;
+        }
+
+        $action = Piwik::getAction();
+
+        if (Piwik::getModule() === 'API' && (empty($action) || $action === 'index')) {
+            return true;
+        }
+
+        // AuthenticationToken is only available since Matomo 5.4.0; earlier versions read the request parameters
+        if (!class_exists(AuthenticationToken::class)) {
+            $request = Request::fromRequest();
+
+            return $request->getStringParameter('token_auth', '') !== ''
+                && !$request->getBoolParameter('force_api_session', false);
+        }
+
+        $token = StaticContainer::get(AuthenticationToken::class);
+
+        return $token->getAuthToken() !== '' && !$token->isSessionToken();
+    }
+
     private function synchronizeLoggedInUser()
     {
         $ldapUser = $this->ldapUsers->getUser($this->login);
 
         if (empty($ldapUser)) {
+            // an LDAP user that LDAP no longer returns, eg because it no longer matches the required group or filter,
+            // must not keep logging in with the access it was last synchronized with
+            $user = $this->getUserForLogin();
+            $userMapper = $this->userSynchronizer->getUserMapper();
+            if (
+                !empty($user)
+                && $userMapper->isUserLdapUser($user['login'])
+                && !$this->isFoundInLdapWithoutUsernameSuffix()
+            ) {
+                $this->logger->warning(
+                    "WebServerAuth::{func}: refusing to authenticate LDAP user '{login}': it is not found in LDAP, or no "
+                        . "longer matches the configured user filter or required group.",
+                    array('func' => __FUNCTION__, 'login' => $this->login)
+                );
+
+                // other sessions of the user end too, so that they do not outlive the refusal
+                $this->endUserSessions($user['login']);
+
+                throw new Exception("Web server authenticated LDAP user '{$this->login}' is not found in LDAP.");
+            }
+
+            // users that are not LDAP users can still log in through the web server
             $this->logger->warning("Cannot find web server authenticated user {login} in LDAP!", array('login' => $this->login));
             return;
         }
 
         $this->synchronizeLdapUser($ldapUser);
+    }
+
+    /**
+     * Returns whether LDAP returns the user when the lookup does not append the username suffix a second time.
+     *
+     * Logins synchronized with `append_user_email_suffix_to_username` already end with the suffix. When the web
+     * server asserts such a login and the domain is not stripped from it, the lookup appends the suffix again and
+     * finds nothing, although the user is still in LDAP.
+     *
+     * @return bool
+     */
+    private function isFoundInLdapWithoutUsernameSuffix(): bool
+    {
+        if (!Config::shouldAppendUserEmailSuffixToUsername()) {
+            return false;
+        }
+
+        $suffix = (string) Config::getLdapUserEmailSuffix();
+        $login = (string) $this->login;
+
+        // a login that is only the suffix would look up without any login condition, which matches anybody
+        if (
+            $suffix === ''
+            || strlen($login) <= strlen($suffix)
+            || strcasecmp(substr($login, -strlen($suffix)), $suffix) !== 0
+        ) {
+            return false;
+        }
+
+        return !empty($this->ldapUsers->getUser(substr($login, 0, -strlen($suffix))));
+    }
+
+    private function endUserSessions(string $login): void
+    {
+        // Model::deleteUserSessions() is only available since Matomo 5.9.0
+        if (method_exists($this->usersModel, 'deleteUserSessions')) {
+            $this->usersModel->deleteUserSessions($login);
+        }
     }
 
     private function initializeSessionFingerprint(AuthResult $authResult): void

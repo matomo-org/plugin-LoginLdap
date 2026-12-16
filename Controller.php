@@ -76,7 +76,7 @@ class Controller extends \Piwik\Plugins\Login\Controller
 
         $view->updatedFromPre30 = Option::get('LoginLdap_updatedFromPre3_0');
 
-        $view->userRequiresPasswordConfirmation = !WebServerAuth::isCurrentRequestWebServerAuthenticated();
+        $view->userRequiresPasswordConfirmation = !WebServerAuth::isCurrentUserWebServerAuthenticated();
 
         return $view->render();
     }

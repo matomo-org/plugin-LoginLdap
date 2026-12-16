@@ -1,5 +1,8 @@
 # LoginLdap Changelog
 
+#### LoginLdap 5.2.11
+- Access control improvement
+
 #### LoginLdap 5.2.10 - 2026-12-07
 - Fixed PHP 8.4 deprecation notices
 

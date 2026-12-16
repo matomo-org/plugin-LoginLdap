@@ -95,7 +95,11 @@ sets the `$_SERVER['REMOTE_USER']` server variable, and LoginLdap will assume th
 
 This strategy will still connect to an LDAP server in order to synchronize user information, unless configured not to.
 
-_Note: With this auth strategy, any user that appears as a REMOTE_USER can login, even if they are not in LDAP._
+_Note: With this auth strategy, any user that appears as a REMOTE_USER and that was not synchronized from LDAP can login, even if they are not in LDAP._
+
+_Note: Reporting API and tracking requests are not authenticated by REMOTE_USER: they need a `token_auth`, as in the other auth strategies. Clients that call the API should use an app token (Personal > Security). Pages embedded with a `token_auth`, such as widgets, are authenticated by that token as well._
+
+_Note: A user that was synchronized from LDAP and that LDAP no longer returns, eg because it no longer matches the user filter or required group, cannot log in by REMOTE_USER anymore and, on Matomo 5.9 and later, its other sessions are ended. The check runs only when the user logs in again, so a session the user is still using ends at its timeout. This check needs the `Synchronize Users After Successful Login` option. The user's app tokens are kept: remove its access in Matomo if needed._
 
 **Steps to enable**
 
@@ -106,6 +110,12 @@ _Note: With this auth strategy, any user that appears as a REMOTE_USER can login
       Matomo still needs information about your LDAP users in order to let them authenticate.
 
 ### Features
+
+### Linking existing Matomo users
+
+When a user that LDAP returns has the same login as an existing Matomo user that is not an LDAP user yet, the existing user is linked to LDAP:
+its password and e-mail are replaced by the LDAP ones, and its app tokens and sessions are revoked. Users linked by LoginLdap 5.2.10 or earlier
+kept their app tokens: ask them to review their app tokens (Personal > Security).
 
 ### Authenticating with Kerberos
 

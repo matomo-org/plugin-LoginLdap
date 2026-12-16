@@ -31,6 +31,28 @@ parameters:
             message: '#Piwik\\Auth::setLogin\(\) expects string, null given#'
             path: LoginLdap.php
             count: 1
+        # version guards for core APIs that not every supported Matomo version has: always true on newer
+        # versions and always false on older ones, so each analysed version reports only one of them
+        -
+            identifier: function.alreadyNarrowedType
+            path: LdapInterop/UserSynchronizer.php
+            count: 1
+            reportUnmatched: false
+        -
+            identifier: function.impossibleType
+            path: LdapInterop/UserSynchronizer.php
+            count: 1
+            reportUnmatched: false
+        -
+            identifier: function.alreadyNarrowedType
+            path: Auth/WebServerAuth.php
+            count: 1
+            reportUnmatched: false
+        -
+            identifier: function.impossibleType
+            path: Auth/WebServerAuth.php
+            count: 1
+            reportUnmatched: false
     bootstrapFiles:
         - ../../bootstrap-phpstan.php
     universalObjectCratesClasses:

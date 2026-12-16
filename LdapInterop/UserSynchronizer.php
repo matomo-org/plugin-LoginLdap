@@ -22,6 +22,7 @@ use Piwik\Plugins\UsersManager\API as UsersManagerAPI;
 use Piwik\Plugins\UsersManager\Model as UserModel;
 use Piwik\Plugins\UsersManager\UserUpdater;
 use Piwik\Site;
+use Piwik\Tracker\Cache;
 use Piwik\Log\LoggerInterface;
 
 /**
@@ -179,9 +180,26 @@ class UserSynchronizer
                     $usersManagerApi->setUserAccess($syncLogin, 'view', $newUserDefaultSitesWithViewAccess);
                 }
             } else {
-                if (!$userMapper->isUserLdapUser($existingUser['login'])) {
-                    $logger->warning("Unable to synchronize LDAP user '{user}', non-LDAP user with same name exists.", array('user' => $existingUser['login']));
-                } else {
+                $isLinkedToLdapNow = !$userMapper->isUserLdapUser($existingUser['login']);
+
+                // accept a pending invitation first, so that replacing the e-mail below does not send a new one
+                $hadPendingInvite = !empty($existingUser['invite_token']);
+                if ($hadPendingInvite) {
+                    $this->autoAcceptInvite($syncLogin);
+                }
+
+                if ($isLinkedToLdapNow) {
+                    $logger->info(
+                        "UserSynchronizer::{func}: linking existing Matomo user '{user}' to LDAP: its password and e-mail "
+                            . "are replaced and its app tokens and sessions revoked.",
+                        array('func' => 'synchronizeLdapUser', 'user' => $existingUser['login'])
+                    );
+
+                    // whoever set up the existing user must not keep a password that logs in to it
+                    $user = $userMapper->createPiwikUserFromLdapUser($ldapUser);
+                }
+
+                try {
                     if (Config::getShouldSynchronizeUsersAfterLogin()) {
                         $usersManagerApi::$UPDATE_USER_REQUIRE_PASSWORD_CONFIRMATION = false;
                         self::$allowUpdateUser = true;
@@ -199,17 +217,33 @@ class UserSynchronizer
                             self::$allowUpdateUser = false;
                         }
                     }
+                } catch (\Throwable $e) {
+                    if (!$this->wereCredentialsUpdated($existingUser)) {
+                        // the user is not synchronized, so the invitation stays pending as it was
+                        if ($hadPendingInvite) {
+                            $this->restoreInvite($existingUser);
+                        }
+                    } elseif ($isLinkedToLdapNow) {
+                        // the update failed after it replaced the password, eg when sending a notification:
+                        // revoke the credentials created before the link, as a successful link does
+                        $this->revokeTokensAndSessions($syncLogin);
+                    }
 
-                    // manually reset ts_password_modified to user creation date since it will just cause sessions to prematurely expire
-                    // (note: it is not possible to change LDAP passwords through Matomo)
-                    $this->resetUserTsPassword($syncLogin);
+                    throw $e;
+                }
+
+                if ($isLinkedToLdapNow) {
+                    // keep the time updateUser() set, so that sessions started before the link stay ended
+                    $this->revokeTokensAndSessions($syncLogin);
+                } else {
+                    // a synchronization changes no password the user knows (it is not possible to change LDAP
+                    // passwords through Matomo), so keep the time the password was last changed: otherwise all
+                    // the user's sessions would end. A linked user keeps the time it was linked at.
+                    $this->restoreUserTsPassword($syncLogin, $existingUser['ts_password_modified'] ?? null);
                 }
             }
 
             $userMapper->markUserAsLdapUser($syncLogin);
-            if (!empty($existingUser['invite_token'])) {
-                $this->autoAcceptInvite($syncLogin);
-            }
 
             return $userModel->getUser($syncLogin);
         });
@@ -421,15 +455,62 @@ class UserSynchronizer
         return $result;
     }
 
-    private function resetUserTsPassword($login)
+    /**
+     * Writes back the time the user's password was last changed, or the user's creation date if there is none.
+     */
+    private function restoreUserTsPassword(string $login, ?string $tsPasswordModified): void
     {
-        $sql = "UPDATE " . Common::prefixTable('user') . " SET ts_password_modified = date_registered WHERE login = ?";
-        Db::query($sql, [$login]);
+        $sql = "UPDATE " . Common::prefixTable('user') . " SET ts_password_modified = COALESCE(?, date_registered) WHERE login = ?";
+        Db::query($sql, [$tsPasswordModified, $login]);
+    }
+
+    /**
+     * Returns whether the user's password or e-mail no longer match the given row, read before the update.
+     */
+    private function wereCredentialsUpdated(array $existingUser): bool
+    {
+        $user = $this->userModel->getUser($existingUser['login']);
+
+        return empty($user)
+            || $user['password'] !== $existingUser['password']
+            || $user['email'] !== $existingUser['email'];
+    }
+
+    /**
+     * Signs the user out everywhere and deletes their app tokens, so that nobody keeps access to the user
+     * through credentials created before the user was linked to LDAP.
+     */
+    private function revokeTokensAndSessions(string $login): void
+    {
+        $this->userModel->deleteAllTokensForUser($login);
+        Cache::deleteTrackerCache();
+
+        // Model::deleteUserSessions() is only available since Matomo 5.9.0
+        if (method_exists($this->userModel, 'deleteUserSessions')) {
+            $this->userModel->deleteUserSessions($login);
+        }
     }
 
     private function autoAcceptInvite($login)
     {
         $sql = "UPDATE " . Common::prefixTable('user') . " SET invite_token = null, invite_link_token = null, invite_expired_at = null, invite_accept_at = ?  WHERE login = ?";
         Db::query($sql, [Date::now()->getDatetime(), $login]);
+    }
+
+    /**
+     * Writes back the invitation columns {@link self::autoAcceptInvite()} cleared.
+     *
+     * @param array $existingUser The user row as it was before the invitation was accepted.
+     */
+    private function restoreInvite(array $existingUser): void
+    {
+        $sql = "UPDATE " . Common::prefixTable('user') . " SET invite_token = ?, invite_link_token = ?, invite_expired_at = ?, invite_accept_at = ? WHERE login = ?";
+        Db::query($sql, [
+            $existingUser['invite_token'],
+            $existingUser['invite_link_token'] ?? null,
+            $existingUser['invite_expired_at'] ?? null,
+            $existingUser['invite_accept_at'] ?? null,
+            $existingUser['login'],
+        ]);
     }
 }

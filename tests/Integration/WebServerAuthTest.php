@@ -137,6 +137,21 @@ class WebServerAuthTest extends LdapIntegrationTest
         $this->assertEquals(0, $authResult->getCode());
     }
 
+    public function test_WebServerAuth_Fails_IfAPreviouslySynchronizedUserNoLongerMatchesTheCustomFilter()
+    {
+        Config::getInstance()->LoginLdap['use_webserver_auth'] = 1;
+
+        $_SERVER['REMOTE_USER'] = self::TEST_LOGIN;
+
+        $authResult = WebServerAuth::makeConfigured()->authenticate();
+        $this->assertEquals(AuthResult::SUCCESS, $authResult->getCode());
+
+        Config::getInstance()->LoginLdap['filter'] = "(mobile=none)";
+
+        $authResult = WebServerAuth::makeConfigured()->authenticate();
+        $this->assertEquals(AuthResult::FAILURE, $authResult->getCode());
+    }
+
     public function test_WebServerAuth_Fails_IfUserIsNotMatchedByCustomFilter()
     {
         Config::getInstance()->LoginLdap['use_webserver_auth'] = 1;
