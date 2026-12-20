@@ -69,6 +69,7 @@
         "OptionsPWCONFIRMATIONDescription": "Ako je omogućeno, za potvrdu administratorskih radnji tražit će se lozinka i morat ćete unijeti valjanu lozinku za nastavak.",
         "PasswordField": "Polje korisničke lozinke",
         "PasswordFieldDescription": "Ime LDAP atributa koji sadrži korisničku lozinku, na primjer 'userPassword' ili 'unicodePwd'.",
+        "PasswordFieldDescription2": "Ako je opcija 'Uvijek koristi LDAP za autentifikaciju' omogućena, a opcija 'Generiraj nasumični token_auth za nove korisnike' onemogućena, vrijednost ovog polja u LDAP-u mora biti hashirana ili šifrirana lozinka korisnika.",
         "PasswordFieldHelp": "Unesite lozinku da biste zamijenili postojeću ili ostavite prazno ako je ne želite promijeniti.",
         "PasswordFieldLdapAuthDescription": "Kada je omogućena opcija 'Uvijek koristi LDAP za autentifikaciju', LoginLdap više ne upotrebljava ovo polje za generiranje Matomo lozinke pohranjene za sinkronizirane korisnike.",
         "PasswordFieldLdapAuthDescription2": "Umjesto toga LoginLdap pohranjuje nasumičnu zamjensku vrijednost kako autentifikacija samo putem baze podataka ne bi mogla zaobići provjere u LDAP-u. Ovo se polje i dalje upotrebljava kada LDAP služi samo za sinkronizaciju.",
