@@ -1,6 +1,6 @@
 # LoginLdap Changelog
 
-#### LoginLdap 5.2.11
+#### LoginLdap 5.2.11 - 2026-12-21
 - Access control improvement
 
 #### LoginLdap 5.2.10 - 2026-12-07
